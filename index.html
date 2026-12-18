@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>state_of_flow_</title>
-<meta name="claude:search" content="Full-screen looping film for a home DJ project called state_of_flow_, made to look like a living analog photograph: grain, halation, soft colour. 3D chrome letters bounce around a sunrise sea like the old DVD screensaver, then gather into state_of_flow_, melt into sttfflw and scatter again, in time with 122 bpm. A faint cloud shaped like a dog in sunglasses drifts in the sky. A small dark SoundCloud player at the bottom plays the latest DJ set. Click the film to pause.">
+<meta name="claude:search" content="Full-screen looping film for a home DJ project called state_of_flow_, made to look like a living analog photograph: grain, halation, soft colour. 3D chrome letters bounce around a sunrise sea like the old DVD screensaver, then gather into state_of_flow_, melt into sttfflw and scatter again, in time with 122 bpm. A faint cloud shaped like a dog in sunglasses drifts in the sky. A small see-through SoundCloud player at the bottom plays the latest DJ set. Click the film to pause.">
 <link rel="artifact-thumbnail" href="assets/thumb.jpg">
 <link rel="icon" type="image/png" href="assets/favicon-64.png">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
@@ -25,10 +25,13 @@ video{width:100%;height:100%;object-fit:cover;display:block}
 0%{transform:translate(0,0)}12%{transform:translate(-6%,3%)}25%{transform:translate(4%,-7%)}37%{transform:translate(-9%,-2%)}
 50%{transform:translate(7%,6%)}62%{transform:translate(-3%,9%)}75%{transform:translate(9%,-4%)}87%{transform:translate(-5%,-8%)}100%{transform:translate(0,0)}}
 .paused #grain{animation-play-state:paused}
-.set{position:fixed;z-index:2;left:50%;bottom:max(18px,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(460px,calc(100% - 28px));height:166px;border-radius:12px;overflow:hidden;box-shadow:0 10px 40px #0008;opacity:0;transition:opacity 1.2s ease .6s}
-.set.on{opacity:.9}
-/* SoundCloud's light widget, turned to night so it sits in the film */
-.set iframe{width:100%;height:100%;border:0;display:block;filter:invert(.9) hue-rotate(180deg) saturate(1.2)}
+.glass,.set{position:fixed;left:50%;bottom:max(20px,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(380px,calc(100% - 28px));height:60px;border-radius:14px;opacity:0;transition:opacity 1.2s ease .6s}
+.glass{z-index:2;background:#0806043d;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+/* only the widget's top row (play button, title); its waveform and footer stay below the fold */
+.set{z-index:3;overflow:hidden;mix-blend-mode:screen}
+.on{opacity:1}
+/* SoundCloud's white widget inverted to black, then screened: the black drops out, the light text and the orange button stay */
+.set iframe{width:100%;height:166px;border:0;display:block;filter:invert(1) hue-rotate(180deg) saturate(1.2)}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 @media (prefers-reduced-motion:reduce){#grain{animation:none}}
 </style>
@@ -40,6 +43,7 @@ video{width:100%;height:100%;object-fit:cover;display:block}
 <div id="grain"></div>
 </main>
 <!-- the profile, not one track: SoundCloud lists the newest set first, so this always shows the latest -->
+<div class="glass" id="glass"></div>
 <aside class="set" id="set"><iframe title="último set do state_of_flow_ no SoundCloud" allow="autoplay; encrypted-media"
 src="https://w.soundcloud.com/player/?url=https%3A%2F%2Fapi.soundcloud.com%2Fusers%2F1161214162&color=%23ff7a33&auto_play=false&hide_related=true&show_comments=false&show_user=true&show_reposts=false&show_teaser=false&show_artwork=false&visual=false"></iframe></aside>
 <script>
@@ -60,9 +64,9 @@ src="https://w.soundcloud.com/player/?url=https%3A%2F%2Fapi.soundcloud.com%2Fuse
   x.putImageData(d, 0, 0);
   g.style.backgroundImage = `url(${c.toDataURL()})`;
 
-  const s = document.getElementById('set');
-  s.querySelector('iframe').addEventListener('load', () => s.classList.add('on'));
-  setTimeout(() => s.classList.add('on'), 3000);
+  const s = document.getElementById('set'), show = () => [s, document.getElementById('glass')].forEach(e => e.classList.add('on'));
+  s.querySelector('iframe').addEventListener('load', show);
+  setTimeout(show, 3000);
 
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (!still) v.play().catch(() => m.classList.add('paused'));
