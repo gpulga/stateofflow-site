@@ -2,7 +2,7 @@
 
 ## What it is
 
-The website of a home DJ project: chrome letters drift over a sunrise sea,
+The website of the state_of_flow_ DJ project: chrome letters drift over a sunrise sea,
 gather into the name and scatter again, at 122 bpm. The latest set plays below.
 
 ## Architecture
