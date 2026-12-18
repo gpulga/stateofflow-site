@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>state_of_flow_</title>
+<meta name="claude:search" content="Full-screen looping film for a home DJ project called state_of_flow_, made to look like a living analog photograph: grain, halation, soft colour. 3D chrome letters bounce around a sunrise sea like the old DVD screensaver, then gather into state_of_flow_, melt into sttfflw and scatter again, in time with 122 bpm. A faint cloud shaped like a dog in sunglasses drifts in the sky. A small dark SoundCloud player at the bottom plays the latest DJ set. Click the film to pause.">
+<link rel="artifact-thumbnail" href="assets/thumb.jpg">
+<link rel="icon" type="image/png" href="assets/favicon-64.png">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<meta name="theme-color" content="#14110f">
+<meta property="og:title" content="state_of_flow_">
+<meta property="og:image" content="assets/thumb.jpg">
+<style>
+:root{color-scheme:dark}
+html,body{margin:0;height:100%;background:#14110f;overflow:hidden}
+main{position:fixed;inset:0;display:grid;place-items:center;cursor:pointer}
+video{width:100%;height:100%;object-fit:cover;display:block}
+@media (max-aspect-ratio:1/1){video{object-fit:contain}}
+#grain{position:fixed;inset:-50%;pointer-events:none;mix-blend-mode:overlay;opacity:.22;background-size:170px;animation:grain .8s steps(8) infinite}
+@keyframes grain{
+0%{transform:translate(0,0)}12%{transform:translate(-6%,3%)}25%{transform:translate(4%,-7%)}37%{transform:translate(-9%,-2%)}
+50%{transform:translate(7%,6%)}62%{transform:translate(-3%,9%)}75%{transform:translate(9%,-4%)}87%{transform:translate(-5%,-8%)}100%{transform:translate(0,0)}}
+.paused #grain{animation-play-state:paused}
+.set{position:fixed;z-index:2;left:50%;bottom:max(18px,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(460px,calc(100% - 28px));height:166px;border-radius:12px;overflow:hidden;box-shadow:0 10px 40px #0008;opacity:0;transition:opacity 1.2s ease .6s}
+.set.on{opacity:.9}
+/* SoundCloud's light widget, turned to night so it sits in the film */
+.set iframe{width:100%;height:100%;border:0;display:block;filter:invert(.9) hue-rotate(180deg) saturate(1.2)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+@media (prefers-reduced-motion:reduce){#grain{animation:none}}
+</style>
+</head>
+<body>
+<main id="top">
+<h1 class="sr">state_of_flow_</h1>
+<video id="v" src="assets/loop.mp4" poster="assets/poster.jpg" muted loop playsinline preload="auto"></video>
+<div id="grain"></div>
+</main>
+<!-- the profile, not one track: SoundCloud lists the newest set first, so this always shows the latest -->
+<aside class="set" id="set"><iframe title="último set do state_of_flow_ no SoundCloud" allow="autoplay; encrypted-media"
+src="https://w.soundcloud.com/player/?url=https%3A%2F%2Fapi.soundcloud.com%2Fusers%2F1161214162&color=%23ff7a33&auto_play=false&hide_related=true&show_comments=false&show_user=true&show_reposts=false&show_teaser=false&show_artwork=false&visual=false"></iframe></aside>
+<script>
+{
+  const v = document.getElementById('v'), m = document.getElementById('top'), g = document.getElementById('grain');
+
+  // live film grain: a fresh noise tile, jittered every frame of the animation, so it never loops with the video
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const x = c.getContext('2d'), d = x.createImageData(256, 256);
+  for (let i = 0; i < d.data.length; i += 4) {
+    const n = (Math.random() + Math.random() + Math.random() - 1.5) * 120;
+    d.data[i] = 128 + n + (Math.random() - .5) * 18;
+    d.data[i + 1] = 128 + n;
+    d.data[i + 2] = 128 + n + (Math.random() - .5) * 24;
+    d.data[i + 3] = 255;
+  }
+  x.putImageData(d, 0, 0);
+  g.style.backgroundImage = `url(${c.toDataURL()})`;
+
+  const s = document.getElementById('set');
+  s.querySelector('iframe').addEventListener('load', () => s.classList.add('on'));
+  setTimeout(() => s.classList.add('on'), 3000);
+
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (!still) v.play().catch(() => m.classList.add('paused'));
+  else m.classList.add('paused');
+
+  m.addEventListener('click', () => {
+    if (v.paused) { v.play().catch(() => {}); m.classList.remove('paused'); }
+    else { v.pause(); m.classList.add('paused'); }
+  });
+}
+</script>
+</body>
+</html>
