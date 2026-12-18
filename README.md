@@ -1,13 +1,10 @@
 # state_of_flow_
 
-## What it is
-
-The website of the state_of_flow_ DJ project: chrome letters drift over a sunrise sea,
-gather into the name and scatter again, at 122 bpm. The latest set plays below.
+A Blender-rendered film loop and the latest set, on one static page.
 
 ## Architecture
 
-- `index.html`: static page, the film full screen, live grain, SoundCloud player
-- `blender/`: Python scripts that build the scene and render the frames, ffmpeg for the analog look and seamless loop
-- `assets/`: the film, logo and icons
-- Hosted on GitHub Pages from `main`
+- `index.html`: the page. Film full screen, live grain, SoundCloud player
+- `blender/`: Python that builds the scene and renders the frames; `post.sh` (ffmpeg) makes the seamless loop and the analog look
+- `assets/`: film, logo, icons
+- GitHub Pages serves `main`
