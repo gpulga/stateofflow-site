@@ -1,0 +1,28 @@
+name: "[site] refresh latest sets"
+
+# the picker under the film plays the newest set of each genre; this keeps sets.json in step with SoundCloud
+on:
+  schedule:
+    - cron: '23 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+
+jobs:
+  sets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: python3 scripts/sets.py
+      - name: Commit and rebuild Pages when a new set is out
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git diff --quiet sets.json && exit 0
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'chore: refresh latest sets' sets.json
+          git push
+          gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds"

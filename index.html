@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>state_of_flow_</title>
-<meta name="claude:search" content="Full-screen looping film for state_of_flow_, made to look like a living analog photograph: grain, halation, soft colour. 3D chrome letters read state_of_flow_ over the sea, in time with 122 bpm. Four times a loop an element splits the words and gathers them back: wind (a gust lifts the letters and they come down into place like leaves), lightning (a spinning ball and a strike), fire (the letters burn away and come back out of the embers) and lightning again; in between the letters bounce, drift, snake and flock. Clouds, stars, shooting stars, gulls and a few small fireworks over the hill. A quiet 1 2 3 in the corner changes the hour: sunset, moonlight (22h, a faint aurora, a glowing sea) or night (03h, no moon, a strong aurora). A small see-through SoundCloud player at the bottom plays the latest set. Click the film to pause.">
+<meta name="claude:search" content="Full-screen looping film for state_of_flow_, made to look like a living analog photograph: grain, halation, soft colour. 3D chrome letters read state_of_flow_ over the sea, in time with 122 bpm. Four times a loop an element splits the words and gathers them back: wind (a gust lifts the letters and they come down into place like leaves), lightning (a spinning ball and a strike), fire (the letters burn away and come back out of the embers) and lightning again; in between the letters bounce, drift, snake and flock. Clouds, stars, shooting stars, gulls and a few small fireworks over the hill. A quiet 1 2 3 in the corner changes the hour: sunset, moonlight (22h, a faint aurora, a glowing sea) or night (03h, no moon, a strong aurora). A small see-through SoundCloud player at the bottom plays the latest set; above it, "pick your poison: (a) progressive (b) techno (c) house (d) trance" swaps in the newest set of that genre. Click the film to pause.">
 <link rel="artifact-thumbnail" href="assets/thumb.jpg">
 <link rel="icon" type="image/png" href="assets/favicon-64.png">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
@@ -28,8 +28,18 @@ video.in{opacity:0}
 .paused #grain{animation-play-state:paused}
 .glass,.set{position:fixed;left:50%;bottom:max(20px,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(380px,calc(100% - 28px));height:60px;border-radius:14px;opacity:0;transition:opacity 1.2s ease .6s}
 .glass{z-index:2;background:#0806043d;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+/* pick your poison: two quiet lines on top of the same glass, the player below them */
+.poison{position:fixed;left:50%;bottom:calc(max(20px,env(safe-area-inset-bottom)) + 60px);transform:translateX(-50%);z-index:4;box-sizing:border-box;width:min(380px,calc(100% - 28px));height:40px;padding:11px 14px 0;font:400 11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.03em;color:#f3ece44d;opacity:0;transition:opacity 1.2s ease .6s}
+.glass.tall{height:100px}
+.poison p{margin:0 0 7px}
+.poison div{display:flex;justify-content:space-between}
+.poison button{all:unset;cursor:pointer;color:inherit;transition:color .4s}
+.poison button[hidden]{display:none}
+.poison button:hover,.poison button:focus-visible{color:#f3ece499}
+.poison button[aria-pressed=true]{color:#f3ece4cc}
+@media (max-width:420px){.poison{font-size:10px;letter-spacing:0}}
 /* only the widget's top row (play button, title); its waveform and footer stay below the fold */
-.set{z-index:3;overflow:hidden;mix-blend-mode:screen}
+.set{z-index:3;overflow:hidden;mix-blend-mode:screen;border-radius:0 0 14px 14px}
 .on{opacity:1}
 /* SoundCloud's white widget inverted to black, then screened: the black drops out, the light text and the orange button stay */
 .set iframe{width:100%;height:166px;border:0;display:block;filter:invert(1) hue-rotate(180deg) saturate(1.2)}
@@ -39,7 +49,7 @@ video.in{opacity:0}
 .hour button{all:unset;cursor:pointer;color:inherit;transition:color .4s}
 .hour button:hover,.hour button:focus-visible{color:#f3ece499}
 .hour button[aria-pressed=true]{color:#f3ece4cc}
-@media (max-width:640px){.hour{right:50%;transform:translateX(50%);bottom:calc(max(20px,env(safe-area-inset-bottom)) + 72px)}}
+@media (max-width:640px){.hour{right:50%;transform:translateX(50%);bottom:calc(max(20px,env(safe-area-inset-bottom)) + 112px)}}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 @media (prefers-reduced-motion:reduce){#grain{animation:none}}
 </style>
@@ -56,6 +66,15 @@ video.in{opacity:0}
 <button data-look="peak" aria-pressed="false" aria-label="night">3</button>
 </nav>
 <div class="glass" id="glass"></div>
+<nav class="poison" id="poison" aria-labelledby="poison-label" hidden>
+<p id="poison-label">pick your poison:</p>
+<div>
+<button data-genre="progressive" aria-pressed="false" hidden>(a) progressive</button>
+<button data-genre="techno" aria-pressed="false" hidden>(b) techno</button>
+<button data-genre="house" aria-pressed="false" hidden>(c) house</button>
+<button data-genre="trance" aria-pressed="false" hidden>(d) trance</button>
+</div>
+</nav>
 <aside class="set" id="set"><iframe title="último set do state_of_flow_ no SoundCloud" allow="autoplay; encrypted-media"
 src="https://w.soundcloud.com/player/?url=https%3A%2F%2Fapi.soundcloud.com%2Fusers%2F1161214162&color=%23ff7a33&auto_play=false&hide_related=true&show_comments=false&show_user=true&show_reposts=false&show_teaser=false&show_artwork=false&visual=false"></iframe></aside>
 <script>
@@ -76,9 +95,28 @@ src="https://w.soundcloud.com/player/?url=https%3A%2F%2Fapi.soundcloud.com%2Fuse
   x.putImageData(d, 0, 0);
   g.style.backgroundImage = `url(${c.toDataURL()})`;
 
-  const s = document.getElementById('set'), show = () => [s, document.getElementById('glass'), document.getElementById('hour')].forEach(e => e.classList.add('on'));
+  const s = document.getElementById('set'), glass = document.getElementById('glass'), poison = document.getElementById('poison');
+  const show = () => [s, glass, poison, document.getElementById('hour')].forEach(e => e.classList.add('on'));
   s.querySelector('iframe').addEventListener('load', show);
   setTimeout(show, 3000);
+
+  // pick your poison: sets.json (kept fresh by a scheduled workflow) has the newest set of each genre; a pick plays it in the same player
+  fetch('sets.json').then(r => r.json()).then(sets => {
+    const f = s.querySelector('iframe');
+    poison.querySelectorAll('button').forEach(b => { b.hidden = !sets[b.dataset.genre]; });
+    poison.hidden = false;
+    glass.classList.add('tall');
+    poison.addEventListener('click', e => {
+      const b = e.target.closest('button');
+      if (!b || b.getAttribute('aria-pressed') === 'true') return;
+      poison.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+      const set = sets[b.dataset.genre], u = new URL(f.src);
+      u.searchParams.set('url', set.url);
+      u.searchParams.set('auto_play', 'true');
+      f.title = set.title;
+      f.src = u;
+    });
+  }).catch(() => {});
 
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let cur = v;
