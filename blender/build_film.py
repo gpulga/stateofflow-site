@@ -1,19 +1,19 @@
-"""state_of_flow_ b2b takas loop: the chrome letters of state_of_flow_ over the sea, rendered in Blender.
+"""state_of_flow_: one short story in a loop, the chrome letters of state_of_flow_ over the sea, rendered in Blender.
 
-Run:  blender -b -P build_b2b.py -- --look sunset|night|peak --res 960x540 --fps 30 --samples 16 --out /path/frames
+Run:  blender -b -P build_film.py -- --look sunset|night|peak --res 960x540 --fps 30 --samples 16 --out /path/frames
       [--frames 0,120] [--save scene.blend] [--check]
 
-One loop = four cycles of 16 bars at 122 bpm. In each cycle the letters sit as state_of_flow_ for about two
-bars, an element splits them apart, they float through three moves (bouncing off the edges and each
-other, drifting, a snake that reads the name, a murmuration), and the next element gathers them back: wind
-(a gust lifts them and they come down into place like leaves), fire (they burn away and the name comes back
-out of the embers) or lightning (vortex, spinning ball, a strike), which comes twice. Every move comes back in another variant later in the
-loop. Around them: passing clouds, stars and shooting stars, birds and a few small fireworks over the hill.
+Sintonia, 24 bars at 122 bpm (about 47 s): each letter alone, crossing the view on its own like the old DVD
+logo, never stopping. A pulse runs through the water on every bar; when it reaches a letter, the letter wakes,
+rises and joins the others in a roda, all swaying on the same beat. A gust tries to scatter them; they find the beat again. The roda closes
+into a spinning ball, lightning strikes on the drop and the ball opens into state_of_flow_, the sky answering
+with a few fireworks over the hill. Then one by one they let go and drift back to their places on the water,
+which is where the film starts. Every move is a blend of smooth paths, no impacts.
 
-The three looks share the choreography, so the page can switch between them mid-loop: sunset, night (22h,
-moonlight, a faint aurora, a glowing sea) and peak (03h, no moon, a strong aurora, a bright sea, more colour in
-the chrome). Frames 0..NL-1 are the loop; NL..NL+OV-1 repeat everything periodic over water that keeps moving,
-so post.sh can crossfade the sea into a seamless loop.
+The three looks share the story, so the page can switch between them mid-loop: sunset, night (22h, moonlight,
+a faint aurora, a glowing sea) and peak (03h, no moon, a strong aurora). Frames 0..NL-1 are the loop;
+NL..NL+OV-1 repeat everything periodic over water that keeps moving, so post.sh can crossfade the sea into a
+seamless loop.
 """
 import bpy, math, os, sys, random, zlib
 from mathutils import Vector, Matrix
@@ -34,8 +34,7 @@ FONT = os.path.join(HERE, 'fonts', 'Neuton-ExtraBold.ttf')
 
 BPM = 122
 BAR = 4 * 60 / BPM
-CB, NCYC = 16, 4                   # bars per cycle, cycles per loop
-LOOP_BARS = CB * NCYC
+LOOP_BARS = 24                     # the whole story, once
 NL = round(LOOP_BARS * BAR * FPS)  # frames in one loop
 OV = FPS                           # overlap for the water crossfade
 
@@ -60,35 +59,39 @@ HALF_W = D * (SENSOR / 2) / LENS   # visible half width at the letters' distance
 HALF_H = HALF_W * RH / RW
 CENTER_Z = CAM_Z + D * math.tan(PITCH)
 
-# ---------------------------------------------------------------- the choreography
-SPLIT, VORT, BANG = 1.0, 13.0, 15.0   # bars inside a cycle: the split, the gathering starts, the words land
-ELEM = ['wind', 'lightning', 'fire', 'lightning']   # cycle c gathers through ELEM[c]; the next split uses the same element
-WIND_DIR = 1                        # the wind blows from the left
-MOVES = [  # per cycle: (move, variant, first bar, last bar); each move shows up three times, never the same way twice
-    [('bounce', 0, 1, 5), ('float', 0, 5, 9), ('snake', 0, 9, 13)],
-    [('float', 2, 1, 4), ('flock', 0, 4, 9), ('bounce', 1, 9, 13)],
-    [('flock', 2, 1, 6), ('snake', 1, 6, 9), ('float', 1, 9, 13)],
-    [('bounce', 2, 1, 4), ('snake', 2, 4, 8), ('flock', 1, 8, 13)],
-]
-CYC = []
-for c_ in range(NCYC):
-    c0_ = CB * c_
-    CYC.append(dict(c=c_, c0=c0_, fsp=fr(c0_ + SPLIT), fv=fr(c0_ + VORT), fb=fr(c0_ + BANG),
-                    gather=ELEM[c_], split=ELEM[(c_ - 1) % NCYC], moves=MOVES[c_]))
+# ---------------------------------------------------------------- the story (sintonia), in bars
+# 0-3    each letter alone over the sea, drifting in its own time
+# 3-13   a pulse runs through the water on every bar; when it reaches a letter, the letter wakes, rises and
+#        joins the roda, swaying on the beat with the others; at 10.5 a gust tries to scatter them
+# 13.5   the roda closes into a spinning ball
+# 16     the drop: lightning, the ball opens into state_of_flow_ and the sky answers
+# 20-24  one by one they let go and drift back to their places on the water: the end is the start
+PULSES = list(range(3, 20))         # bars with a pulse through the water
+RING_L = 1.9                        # bars a pulse lives
+RV = 7.0                            # pulse speed over the water (m per bar)
+RC = (0.0, D)                       # where the pulses start: on the water under the name
+WAKE_T = 2.0                        # bars to rise into the roda
+GUST = 10.5                         # the gust
+WIND_DIR = 1                        # from the left
+VORT, BANG = 13.5, 16.0             # the roda starts closing; the drop
+OPEN0, OPEN_T = BANG - .3, 1.05     # the ball opens into the name
+FREE0, FREE1 = 20.0, 21.4           # first and last letter to let go
+HOMEWARD = 2.4                      # bars to drift back down
+FB = fr(BANG)
 
 # ---------------------------------------------------------------- looks: the later the hour, the more colour
 LOOKS = {
-    'sunset': dict(exposure=-.4, heat_k=1.0, stars=320, star_e=10.0, aurora=0.0, bio=0.0, film=(120, 820), film_rate=4,
+    'sunset': dict(exposure=-.4, ring=((1.0, .66, .38), 1.8), stars=320, star_e=10.0, aurora=0.0, bio=0.0, film=(120, 820), film_rate=4,
                    cloud=((.32, .3, .38), (1.0, .56, .42), .8), hill=((.012, .035, .02), (.95, .62, .45), .22),
                    fw_e=2.4, meteors=2, bolt=(.6, .77, 1.0),
                    flash_sky=3.0),
-    'night': dict(exposure=-.1, heat_k=.4, moon=(-13.0, 14.0), sky=((.006, .009, .02), (.0007, .001, .0028)),
-                  refl=((.42, .52, .85), (.3, .75, .65), .22), stars=700, star_e=16.0, aurora=.3, bio=.55, film=(90, 1000), film_rate=5,
+    'night': dict(exposure=-.1, moon=(-13.0, 14.0), sky=((.006, .009, .02), (.0007, .001, .0028)),
+                  refl=((.42, .52, .85), (.3, .75, .65), .6), ring=((.08, .95, .78), 1.1), stars=700, star_e=16.0, aurora=.3, bio=.55, film=(90, 1000), film_rate=5,
                   cloud=((.03, .035, .05), (.3, .36, .52), .35), hill=((.004, .006, .01), (.25, .32, .5), .05),
                   fw_e=3.0, meteors=5, bolt=(.62, .72, 1.0),
                   flash_sky=8.0),
-    'peak': dict(exposure=0.0, heat_k=.45, moon=None, sky=((.0025, .0035, .006), (.0002, .0003, .0008)),
-                 refl=((.15, 1.0, .5), (.55, .3, 1.0), .2), stars=1000, star_e=20.0, aurora=1.0, bio=1.0, film=(60, 1250), film_rate=6,
+    'peak': dict(exposure=0.0, moon=None, sky=((.0025, .0035, .006), (.0002, .0003, .0008)),
+                 refl=((.45, .9, .7), (.6, .5, 1.0), .6), ring=((.08, .95, .78), 1.3), stars=1000, star_e=20.0, aurora=1.0, bio=1.0, film=(60, 1250), film_rate=6,
                  cloud=((.012, .02, .02), (.18, .5, .42), .3), hill=((.002, .004, .004), (.1, .4, .3), .04),
                  fw_e=3.4, meteors=7, bolt=(.72, .64, 1.0),
                  flash_sky=10.0),
@@ -130,15 +133,9 @@ def sky_dir(az_deg, el_deg):
     az, el = math.radians(az_deg), math.radians(el_deg)
     return Vector((math.sin(az) * math.cos(el), math.cos(az) * math.cos(el), math.sin(el)))
 
-# lightning strobe: brightness by frame offset from a strike (the split is a touch softer)
+# lightning strobe: brightness by frame offset from the strike
 FLASH = {-3: .12, 0: 1.0, 1: .75, 2: .12, 3: .5, 4: .08, 6: .42, 7: .3, 8: .06}
-SPLIT_K = .85
-STRIKES = []
-for cy_ in CYC:
-    if cy_['gather'] == 'lightning':
-        STRIKES.append((cy_['fb'], 1.0))
-    if cy_['split'] == 'lightning':
-        STRIKES.append((cy_['fsp'], SPLIT_K))
+STRIKES = [(FB, 1.0)]
 
 def flash(fl):
     s = 0.0
@@ -146,29 +143,13 @@ def flash(fl):
         s += k * FLASH.get((fl - f0 + NL // 2) % NL - NL // 2, 0.0)
     return s
 
-def ep_bars(fl, elem):
-    """Bars since the start of the cycle that gathers through elem, going round the loop."""
-    for cy in CYC:
-        if cy['gather'] == elem:
-            return since(fl, fr(cy['c0'])) / NL * LOOP_BARS
-
-def heat_curve(bl):
-    """Fire: the metal glows before it catches, and comes back red hot out of the embers and cools.
-    bl = bars since the start of the cycle that gathers through fire."""
-    S_ = CB + SPLIT
-    return max(.3 * sm(VORT - .4, VORT + .2, bl) * (1 - sm(VORT + .5, VORT + .9, bl)),
-               .55 * sm(VORT + 1.05, VORT + 1.3, bl) * (1 - sm(BANG - .2, BANG + .6, bl)),
-               .3 * sm(S_ - 1.0, S_ - .5, bl) * (1 - sm(S_ - .3, S_, bl)),
-               .45 * sm(S_ + .3, S_ + .5, bl) * (1 - sm(S_ + 1.0, S_ + 1.8, bl)))
-
-FIRE_GONE = VORT + 1.0                # bar the burnt letters move unseen to where they come back
-
-def burn_curve(bl):
-    """Fire: 0 = whole, 1 = burnt away. The loose letters burn and the name grows back out of the embers;
-    two bars later the name burns and the letters grow back loose."""
-    S_ = CB + SPLIT
-    return max(sm(VORT + .1, VORT + .95, bl) * (1 - sm(VORT + 1.05, BANG - .05, bl)),
-               sm(S_ - .6, S_ - .05, bl) * (1 - sm(S_ + .35, S_ + 1.2, bl)))
+def pulse_amp(pb):
+    """How bright each pulse is: faint at first, growing as the letters join, strongest on the drop."""
+    if pb < BANG:
+        return .4 + .6 * sm(3, 12, pb)
+    if pb == BANG:
+        return 1.5
+    return 1.0 - .2 * (pb - BANG)
 
 # ---------------------------------------------------------------- node helpers
 def helpers(nt):
@@ -432,11 +413,27 @@ def water_material(name):
     loc.keyframe_insert('default_value', frame=0); w.keyframe_insert('default_value', frame=0)
     loc.default_value = (0, 0.55 * (NL + OV) / FPS, 0); w.default_value = 0.09 * (NL + OV) / FPS
     loc.keyframe_insert('default_value', frame=NL + OV); w.keyframe_insert('default_value', frame=NL + OV)
+    link, m, vm, comb, smooth, noise = more_helpers(nt)
+    gs = nt.nodes.new('ShaderNodeSeparateXYZ'); nt.links.new(geo.outputs['Position'], gs.inputs[0])
+    # the pulse: rings of light running out through the water from under the name, one a bar
+    ddx, ddy = m('SUBTRACT', gs.outputs['X'], RC[0]), m('SUBTRACT', gs.outputs['Y'], RC[1])
+    dist = m('SQRT', m('ADD', m('MULTIPLY', ddx, ddx), m('MULTIPLY', ddy, ddy)))
+    ring = None
+    for k in range(2):                       # two at a time: even and odd bars
+        R_, I_, W_ = (nt.nodes.new('ShaderNodeValue').outputs[0] for _ in range(3))
+        R_.default_value, I_.default_value, W_.default_value = 0.0, 0.0, 1.0
+        q = m('DIVIDE', m('SUBTRACT', dist, R_), W_)
+        g = m('MULTIPLY', I_, m('EXPONENT', m('MULTIPLY', m('MULTIPLY', q, q), -1.0)))
+        ring = g if ring is None else m('ADD', ring, g)
+        RING.append((R_, I_, W_))
+    # not a neon circle: light caught in the moving water, in broken sparkles along the ripples
+    spark = smooth(noise(vm('MULTIPLY', geo.outputs['Position'], (2.4, .9, 1.0)), 1.0, 4.0, .6), .52, .74)
+    tex = m('ADD', .08, m('MULTIPLY', spark, m('ADD', .4, m('MULTIPLY', smooth(gs.outputs['Z'], -.05, .25), .6))))
+    rcol, rgain = LK['ring']
+    em_ = m('MULTIPLY', ring, m('MULTIPLY', tex, rgain))
     if LK['bio'] > 0:
         # bioluminescence: plankton lighting up along the crests and in drifting patches
-        link, m, vm, comb, smooth, noise = more_helpers(nt)
         bw = keyed_value(nt, 0.0, .35 * (NL + OV) / FPS)
-        gs = nt.nodes.new('ShaderNodeSeparateXYZ'); nt.links.new(geo.outputs['Position'], gs.inputs[0])
         crest = smooth(gs.outputs['Z'], -.1, .3)
         vo = nt.nodes.new('ShaderNodeTexVoronoi'); vo.voronoi_dimensions = '4D'
         vo.inputs['Scale'].default_value = 2.6
@@ -445,10 +442,12 @@ def water_material(name):
         patch = smooth(noise(vm('SCALE', geo.outputs['Position'], .06), 1.0, 2.0, w=m('MULTIPLY', bw, .5)), .42, .66)
         bio = m('MULTIPLY', m('MULTIPLY', m('ADD', m('MULTIPLY', crest, .85), .15), spot),
                 m('MULTIPLY', m('ADD', .2, m('MULTIPLY', patch, .8)), 30.0 * LK['bio']))
-        p.inputs['Emission Color'].default_value = (.08, .95, .78, 1)
-        link(bio, p.inputs['Emission Strength'])
+        em_ = m('ADD', bio, em_)
+    p.inputs['Emission Color'].default_value = (*rcol, 1)
+    link(em_, p.inputs['Emission Strength'])
     return mt
 
+RING = []                                  # (radius, brightness, width) of the two live pulses
 WATER = water_material('water')
 bpy.ops.mesh.primitive_plane_add(size=2, location=(0, 0, 0))
 ocean = bpy.context.active_object
@@ -561,9 +560,10 @@ key(STAR_T.outputs[0], 'default_value', NL + OV)
 # ---------------------------------------------------------------- passing clouds: each one forms, drifts and dissolves inside the loop
 rng_ = random.Random(21)
 CLOUDS = []   # azimuth, elevation, width (deg), aspect, first bar, life (bars), drift (deg), seed
-for k in range(16):
+NCLOUD = 6
+for k in range(NCLOUD):
     CLOUDS.append((rng_.uniform(-24, 33), rng_.uniform(6, 18), rng_.uniform(15, 24), rng_.uniform(.26, .34),
-                   (k * LOOP_BARS / 16 + rng_.uniform(-.8, .8)) % LOOP_BARS, rng_.uniform(8.5, 11), -rng_.uniform(5, 8), k + 1))
+                   (k * LOOP_BARS / NCLOUD + rng_.uniform(-.8, .8)) % LOOP_BARS, rng_.uniform(8.5, 11), -rng_.uniform(5, 8), k + 1))
 CDIST = 3000.0
 CL_SHADE, CL_LIT, CL_E = LK['cloud']
 cloud_rig = []
@@ -624,38 +624,8 @@ pb.inputs['Roughness'].default_value = 0.06
 link, m, vm, comb, smooth, noise = more_helpers(cn)
 tc = cn.nodes.new('ShaderNodeTexCoord')
 tco = tc.outputs['Object']
-HEAT = cn.nodes.new('ShaderNodeValue').outputs[0]
-HEAT.default_value = 0.0
-# heat: glowing patches, like metal out of a forge
-hot = m('MULTIPLY', HEAT, m('ADD', .04, m('MULTIPLY', m('POWER', noise(tco, 3.5, 3.0), 4.0), 2.6)))
-heat_c = vm('SCALE', (1.0, .13, .015), m('MULTIPLY', hot, 3.0 * LK['heat_k']))   # dimmer in the dark
-# burning: a glowing edge eats the letter, the metal chars just behind it; run backwards, the letter grows out of the embers
-BURN = cn.nodes.new('ShaderNodeValue').outputs[0]
-BURN.default_value = 0.0
-oi = cn.nodes.new('ShaderNodeObjectInfo')
-left = m('SUBTRACT', m('ADD', m('MULTIPLY', noise(tco, 4.0, 4.0), .7), m('MULTIPLY', oi.outputs['Random'], .3)),
-         m('SUBTRACT', m('MULTIPLY', BURN, 1.25), .12))            # > 0: still there
-alive = smooth(left, -.004, .004)
-edge = m('MULTIPLY', alive, m('SUBTRACT', 1.0, smooth(left, 0.0, .03)))
-char = m('MULTIPLY', alive, m('SUBTRACT', 1.0, smooth(left, .02, .11)))
-bc = cn.nodes.new('ShaderNodeMix'); bc.data_type = 'RGBA'
-link(char, bc.inputs[0])
-bc.inputs[6].default_value = (0.97, 0.95, 0.92, 1)
-bc.inputs[7].default_value = (.012, .01, .009, 1)
-cn.links.new(bc.outputs[2], pb.inputs['Base Color'])
-link(m('ADD', .06, m('MULTIPLY', char, .6)), pb.inputs['Roughness'])
-link(m('SUBTRACT', 1.0, m('MULTIPLY', char, .9)), pb.inputs['Metallic'])
-edge_c = vm('SCALE', (1.0, .45, .1), m('MULTIPLY', edge, 14.0))
-emb_c = vm('SCALE', (1.0, .22, .04), m('MULTIPLY', char, m('MULTIPLY', noise(tco, 18.0, 2.0), 2.0)))
-link(vm('ADD', vm('ADD', heat_c, edge_c), emb_c), pb.inputs['Emission Color'])
-tr_ = cn.nodes.new('ShaderNodeBsdfTransparent')
-mx_ = cn.nodes.new('ShaderNodeMixShader')
-link(alive, mx_.inputs['Fac'])
-cn.links.new(tr_.outputs[0], mx_.inputs[1]); cn.links.new(pb.outputs[0], mx_.inputs[2])
-cn.links.new(mx_.outputs[0], cn.nodes['Material Output'].inputs['Surface'])
-if hasattr(chrome, 'use_transparent_shadow'):
-    chrome.use_transparent_shadow = True
-pb.inputs['Emission Strength'].default_value = 1.0
+pb.inputs['Base Color'].default_value = (0.97, 0.95, 0.92, 1)
+pb.inputs['Metallic'].default_value = 1.0
 FILM = None
 if 'Thin Film Thickness' in pb.inputs:
     # psychedelia: oil-on-water sheen swirling over the metal, wider as the night goes on
@@ -745,7 +715,7 @@ def per(seed, p, harmonics=(1, 2, 3)):
     return s / 1.83
 
 def center(p):
-    return 1.6 * per('cx', p, (2, 3, 5)), CENTER_Z + .15 + .5 * per('cz', p, (3, 4, 7))
+    return 2.2 * per('cx', p, (3, 4, 7)), CENTER_Z + .15 + .6 * per('cz', p, (4, 5, 9))   # the words never stop drifting
 
 SWELLS = LOOP_BARS // 4
 
@@ -760,419 +730,130 @@ def formation(p, i):
     cx, cz = center(p)
     return x + cx, z + cz, rot, LSCALE[l]
 
-# ---------------------------------------------------------------- loose letters: the moves, as forces faded in and out
-def weights(cy, bl):
-    segs = cy['moves']
-    raw = []
-    for k, (mv, var, s0, s1) in enumerate(segs):
-        a = 1.0 if k == 0 else sm(s0 - .5, s0 + .5, bl)
-        e = 1.0 if k == len(segs) - 1 else 1 - sm(s1 - .5, s1 + .5, bl)
-        raw.append(a * e)
-    tot = sum(raw) or 1.0
-    W = {'bounce': (0.0, 0), 'float': (0.0, 0), 'snake': (0.0, 0), 'flock': (0.0, 0)}
-    for (mv, var, s0, s1), w in zip(segs, raw):
-        W[mv] = (w / tot, var)
-    return W
+# ---------------------------------------------------------------- the letters' story
+RU = [.3 * FS + .15 * W1[i] * FS for i in range(N)]       # rough radius of each letter at scale 1
+TAN_H = SENSOR / 2 / LENS                                  # half width of the view per metre of distance
 
-# snake: the name as a train; three paths (figure eight, a tilted oval, a wave)
-SLOT, k_ = {}, 0.0
-for ids in IDX:
-    for i in ids:
-        SLOT[i] = k_
-        k_ += 1
-    k_ += 1.5                         # a gap between the words
-SNAKE_SP = .038                       # spacing on the train, in laps
-VS = .07                              # laps per second
+def lerp3(a, b, t):
+    return tuple(u + (v - u) * t for u, v in zip(a, b))
 
-def snake_xyz(cy, var, f, i):
-    s = .62 + VS * (f - cy['snake0']) / FPS - SLOT[i] * SNAKE_SP
-    a = TAU * s
-    cx, cz = center(f / NL)
-    if var == 0:
-        return cx + 4.4 * math.sin(a), D + 1.4 * math.cos(a), cz + .2 + 1.45 * math.sin(2 * a + .5)
-    if var == 1:
-        return cx + 4.2 * math.sin(a), D + 1.8 * math.cos(a), cz + .25 + 1.15 * math.cos(a)
-    return cx + 4.3 * math.sin(a), D + 1.3 * math.cos(a), cz + .2 + .95 * math.sin(3 * a + .4)
+# alone: each letter crosses the view on its own, like the old DVD logo, bouncing off the edges of the frame at
+# its own depth, speed and slow spin; it never stops. Every path closes on itself once a loop (whole trips per loop)
+SX, SY = (-.47, .47), (-.06, .33)           # the box, as tangents of the angle off the lens (sideways, up)
+HOME = [None] * N
+for k, i in enumerate(sorted(range(N), key=lambda i: hs('depth', i))):
+    HOME[i] = dict(y=9.0 + 6.0 * k / (N - 1) + (hs('yj', i) - .5) * .3,
+                   kx=[2, 3, 4][int(hs('kx', i) * 3)], kz=[3, 4, 5][int(hs('kz', i) * 3)],
+                   px=hs('px', i), pz=hs('pz', i),
+                   spin=[-1, 1, -2, 2][int(hs('spin', i) * 4)], rot=hs('ro', i) * TAU,
+                   ph=[hs('hp', i, q) * TAU for q in range(3)])
 
-# murmuration: the letters follow a wandering leader; as a cloud, a milling ring, or a long ribbon
-FOFF = []
-for i in range(N):
-    v_ = Vector((hs('fo', i, 'x') * 2 - 1, hs('fo', i, 'y') * 2 - 1, hs('fo', i, 'z') * 2 - 1))
-    FOFF.append(v_.normalized() * hs('fr', i) ** (1 / 3))
-RANK = {i: k for k, i in enumerate(sorted(range(N), key=lambda i: hs('rank', i)))}
+def tri(u):
+    u %= 1.0
+    return 1 - abs(2 * u - 1)
 
-def leader(cy, t):
-    ph = hs('lead', cy['c']) * TAU
-    return Vector((2.0 * math.sin(TAU * .052 * t + ph), 1.2 * math.sin(TAU * .043 * t + 2.1 * ph),
-                   .45 * math.sin(TAU * .087 * t + 1.3 * ph)))
+def home(i, p):
+    h, ph = HOME[i], HOME[i]['ph']
+    y = h['y'] + .6 * math.sin(TAU * p + ph[0])
+    sx = SX[0] + (SX[1] - SX[0]) * tri(h['kx'] * p + h['px'])
+    sy = SY[0] + (SY[1] - SY[0]) * tri(h['kz'] * p + h['pz'])
+    pos = (sx * y, y, CAM_Z + sy * y)
+    rot = (.25 * math.sin(TAU * 2 * p + ph[1]), h['rot'] + h['spin'] * TAU * p, .3 * math.sin(TAU * 3 * p + ph[2]))
+    return pos, rot
 
-def flock_xyz(cy, var, f, i):
-    t = f / FPS
-    cx, cz = center(f / NL)
-    if var == 2:
-        L = leader(cy, t - 2.6 * RANK[i] / N)
-        o = FOFF[i] * .6
-    else:
-        L = leader(cy, t)
-        if var == 0:
-            br = 1 + .25 * math.sin(TAU * .1 * t + 6 * hs('fb', i))
-            o = Vector((3.0 * FOFF[i].x, 1.6 * FOFF[i].y, 1.4 * FOFF[i].z)) * br
-        else:
-            th = TAU * RANK[i] / N + .45 * t
-            R = 2.1 + .2 * math.sin(TAU * .08 * t)
-            o = Vector((R * math.cos(th), .9 * R * math.sin(th), .5 * R * math.sin(th)))
-    return cx + L.x + o.x, D + L.y + o.y, cz + L.z + o.z
+# each letter wakes when a pulse passes under it, one after another over nine bars
+WAKE = [0.0] * N
+for k, i in enumerate(sorted(range(N), key=lambda i: hs('wake', i))):
+    pb_ = min(11, PULSES[0] + round(8 * k / (N - 1)))
+    t_ = pb_ + .3
+    for _ in range(6):
+        (x_, y_, _z), _r = home(i, t_ / LOOP_BARS)
+        t_ = pb_ + min(RING_L, math.dist((x_, y_), RC) / RV)
+    WAKE[i] = t_
+# and lets go of the name in its own moment
+FREE = [0.0] * N
+for k, i in enumerate(sorted(range(N), key=lambda i: hs('free', i))):
+    FREE[i] = FREE0 + (FREE1 - FREE0) * k / (N - 1)
+DRIFT_Y = [hs('dy', i) * 2 - 1 for i in range(N)]
 
-def float_force(var, q, t, i, cx, cz):
-    """Drift: slow curls like leaves on water, the tide swaying with the swell, or a slow galaxy."""
-    if var == 0:
-        return (.45 * (math.sin(.55 * q['z'] + .23 * t + 7 * hs('fx', i)) + .5 * math.sin(.31 * q['x'] - .11 * t)),
-                .35 * (math.cos(.47 * q['x'] - .19 * t + 7 * hs('fz', i)) + .5 * math.cos(.29 * q['z'] + .13 * t)))
-    if var == 1:
-        ph = TAU * t / (4 * BAR)
-        return (.6 * math.sin(ph + .2 * q['x']) + .2 * math.sin(.55 * q['z'] + .23 * t + 7 * hs('fx', i)),
-                .25 * math.cos(ph + .3 * q['x'] + 1.0) + .18 * math.cos(.47 * q['x'] - .19 * t + 7 * hs('fz', i)))
-    rx, rz = q['x'] - cx, q['z'] - cz
-    br = .05 * math.sin(TAU * t / (4 * BAR))
-    vx_t = -.22 * rz * 1.7 + br * rx
-    vz_t = .22 * rx / 1.7 + br * rz
-    return 1.2 * (vx_t - q['vx']), 1.2 * (vz_t - q['vz'])
+# the roda: a tilted ring around where the name will be, reading the name as it turns, one turn every 6 bars;
+# it speeds up and closes into a ball, each letter on its own orbit
+R_RODA = 2.4
+SLOT = [COL[i] / N for i in range(N)]
+TURN0, TURN1 = 1 / 6, 1.1                  # turns per bar
+ALPHA = [(hs('al', i) * 2 - 1) * 1.1 for i in range(N)]
+AXIS = [Vector((math.cos(hs('phi', i) * math.pi), 0.0, math.sin(hs('phi', i) * math.pi))) for i in range(N)]
 
-ZMIN, ZMAX = 0.7, CENTER_Z + HALF_H - 0.15
-XMAX = HALF_W - 0.15
-RU = [.3 * FS + .15 * W1[i] * FS for i in range(N)]       # collision radius at scale 1
-RAD = [RU[i] * LSCALE[LINE[i]] for i in range(N)]
-BOUNCE = [(1.05, .6, 1.4), (.72, .35, 2.2), (1.5, .55, .9)]   # cruise speed, its spread, spin
+def turns(b):
+    """Turns of the roda so far: steady, then speeding up smoothly (integral of a smoothstep) into the ball."""
+    L_ = BANG - VORT
+    u = min(max((b - VORT) / L_, 0.0), 1.0)
+    return TURN0 * b + (TURN1 - TURN0) * (L_ * (u ** 3 - u ** 4 / 2) + max(0.0, b - BANG))
 
-SCAT = {}                           # where the letters grow back after the fire: scattered, never too close
-for cy_ in CYC:
-    rng_, pts_ = random.Random(900 + cy_['c']), []
-    while len(pts_) < N:
-        p_ = (rng_.uniform(-XMAX + .9, XMAX - .9), rng_.uniform(ZMIN + .5, ZMAX - .6))
-        if all(math.dist(p_, q_) > 1.35 for q_ in pts_):
-            pts_.append(p_)
-    SCAT[cy_['c']] = pts_
+def roda(i, p, b):
+    th = -math.pi / 2 + TAU * (turns(b) + SLOT[i])
+    e = eq((b - VORT) / (BANG - VORT))
+    R = R_RODA * (1 - .65 * e)
+    v = Vector((R * math.cos(th), .9 * R * math.sin(th), .45 * R * math.sin(th)))
+    tilt = ALPHA[i] * eq((b - VORT - .3) / 1.8)
+    if tilt:
+        v = Matrix.Rotation(tilt, 3, AXIS[i]) @ v
+    cx, cz = center(p)
+    return (cx + v.x, D + v.y, cz + v.z), (0.0, .1 * math.sin(th), .35 * math.cos(th)), 1 - .35 * e
 
-def simulate(cy):
-    c, el, f0, f1 = cy['c'], cy['split'], cy['fsp'], cy['fb']
-    for mv, var, s0, s1 in cy['moves']:
-        if mv == 'snake':
-            cy['snake0'] = fr(cy['c0'] + s0)
-    p0 = f0 / NL
-    cxs, czs = center(p0)
-    st = []
-    for i in range(N):
-        x, z, r, _ = formation(p0, i)
-        ang = math.atan2(z - czs, x - cxs) + (hs('ang', c, i) - .5) * .8   # blown out by the element
-        sgn = 1 if hs('wd', c, i) < .5 else -1
-        h = hs('sp0', c, i)
-        rel, wt = f0, 0.0
-        if el == 'fire':          # they burnt away in the name and grow back here, still for a moment
-            x, z = SCAT[c][i]
-            r = (hs('sa', c, i) - .5) * .5
-            rel = f0 + fr(.9)
-            vx = vz = w0 = 0.0
-        elif el == 'wind':          # the gust reaches the letters one after another along the wind
-            rel = f0 + round(fr(.55) * (COL[i] + .6 * hs('rl', c, i)) / N1)
-            vx = vz = w0 = 0.0
-            wt = sgn * (1.0 + 1.4 * hs('w0', c, i))
-        else:
-            sp0 = 4.5 + 2.5 * h
-            vx, vz = math.cos(ang) * sp0, math.sin(ang) * sp0
-            w0 = 5 + 4 * hs('w0', c, i)
-        st.append(dict(x=x, z=z, vx=vx, vz=vz, a=r, w=sgn * w0, hit=-99.0, ax=0, rel=rel, wt=wt, gu=1.0 + .8 * h, pin=el != 'wind',
-                       flt=.28 + .25 * hs('fl', c, i), hsp=hs('sp', c, i), hw=hs('w', c, i) * 2 - 1))
-    cy['rb'] = [SPLIT + (q['rel'] - f0) / NL * LOOP_BARS for q in st]   # bar each letter leaves the word
-    sim, hits = {f0: [(q['x'], q['z'], q['a'], q['hit'], q['ax']) for q in st]}, []
-    dt = 1 / FPS
-    for f in range(f0 + 1, f1 + 1):
-        bl = f / NL * LOOP_BARS - cy['c0']
-        t = f / FPS
-        W = weights(cy, bl)
-        wa, va = W['bounce']; wb, vb = W['float']; wc, vc = W['snake']; wd, vd = W['flock']
-        cx, cz = center(f / NL)
-        cru = BOUNCE[va]
-        for i, q in enumerate(st):
-            if f < q['rel']:              # not yet free: still in the word (wind) or still growing back (fire)
-                if not q['pin']:
-                    x1, z1, r1, _ = formation(f / NL, i)
-                    q['vx'], q['vz'] = (x1 - q['x']) * FPS, (z1 - q['z']) * FPS
-                    q['x'], q['z'], q['a'] = x1, z1, r1
-                continue
-            ax_ = az_ = 0.0
-            if el == 'wind':              # drag towards the gust, which dies down within a bar
-                gw = 1 - sm(SPLIT + .3, SPLIT + 1.1, bl)
-                ax_ += gw * 2.6 * (WIND_DIR * q['gu'] - q['vx'])
-                az_ += gw * 2.6 * (.75 - q['vz'])
-                q['w'] += (q['wt'] - q['w']) * (1 - math.exp(-dt / .35)) * gw
-            if wb > 0:
-                fx, fz = float_force(vb, q, t, i, cx, cz)
-                ax_ += wb * fx; az_ += wb * fz
-            for w_, tgt, kk_, dd_, cap in ((wc, snake_xyz if wc > 0 else None, 39.5, 12.6, 7.0),
-                                           (wd, flock_xyz if wd > 0 else None, 8.0, 4.6, 5.0)):
-                if w_ > 0:
-                    tx, _, tz = tgt(cy, vc if tgt is snake_xyz else vd, f, i)
-                    kx = kk_ * (tx - q['x']) - dd_ * q['vx']
-                    kz = kk_ * (tz - q['z']) - dd_ * q['vz']
-                    mg = math.hypot(kx, kz)
-                    if mg > cap:
-                        kx *= cap / mg; kz *= cap / mg
-                    ax_ += w_ * kx; az_ += w_ * kz
-            soft = 1 - wa                 # soft edges unless bouncing
-            lim = XMAX - .3
-            if soft > 0:
-                if q['x'] > lim: ax_ -= soft * 4 * (q['x'] - lim)
-                if q['x'] < -lim: ax_ += soft * 4 * (-lim - q['x'])
-                if q['z'] < ZMIN + .3: az_ += soft * 4 * (ZMIN + .3 - q['z'])
-                if q['z'] > ZMAX - .3: az_ -= soft * 4 * (q['z'] - ZMAX + .3)
-            q['vx'] += ax_ * dt; q['vz'] += az_ * dt
-            wbf = wb if vb != 2 else 0.0  # the galaxy steers its own speed
-            free = wa + wbf               # speed settles to the move's own pace (after the blast)
-            if free > 0:
-                s = math.hypot(q['vx'], q['vz']) or 1e-6
-                tgt_s = (wa * (cru[0] + cru[1] * q['hsp']) + wbf * q['flt']) / free
-                s2 = s + (tgt_s - s) * (1 - math.exp(-dt / .3)) * free
-                q['vx'] *= s2 / s; q['vz'] *= s2 / s
-            q['x'] += q['vx'] * dt; q['z'] += q['vz'] * dt
-            q['w'] += (q['hw'] * cru[2] * (wa + .3 * wb) - q['w']) * (1 - math.exp(-dt / .4)) * (wa + wb)
-            up = TAU * round(q['a'] / TAU)
-            if wc > 0:                    # upright on the snake, so the name reads
-                q['w'] += wc * (25 * (up - q['a']) - 10 * q['w']) * dt
-            if wd > 0:                    # banking with the flock
-                bank = max(-.35, min(.35, -.12 * q['vx']))
-                q['w'] += wd * (12 * (up + bank - q['a']) - 6 * q['w']) * dt
-            q['a'] += q['w'] * dt
-            if wa > .5:
-                r = RAD[i]
-                if q['x'] - r < -XMAX and q['vx'] < 0: q['vx'] *= -1; q['hit'] = f; q['ax'] = 0
-                if q['x'] + r > XMAX and q['vx'] > 0: q['vx'] *= -1; q['hit'] = f; q['ax'] = 0
-                if q['z'] - r < ZMIN and q['vz'] < 0: q['vz'] *= -1; q['hit'] = f; q['ax'] = 1
-                if q['z'] + r > ZMAX and q['vz'] > 0: q['vz'] *= -1; q['hit'] = f; q['ax'] = 1
-        if bl - SPLIT > .3 and wc < .5:
-            for i in range(N):
-                for j in range(i + 1, N):
-                    a, b = st[i], st[j]
-                    if f < a['rel'] or f < b['rel']:
-                        continue
-                    dx, dz = b['x'] - a['x'], b['z'] - a['z']
-                    d = math.hypot(dx, dz) or 1e-4
-                    md = (RAD[i] + RAD[j]) * .85
-                    if d >= md:
-                        continue
-                    nx, nz = dx / d, dz / d
-                    o = min((md - d) / 2, .012)   # overlaps resolve over a few frames, no pops
-                    a['x'] -= nx * o; a['z'] -= nz * o; b['x'] += nx * o; b['z'] += nz * o
-                    vr = (b['vx'] - a['vx']) * nx + (b['vz'] - a['vz']) * nz
-                    if vr < 0 and wa > .5:
-                        hits.append((f, i, j, -vr))
-                        a['vx'] += nx * vr; a['vz'] += nz * vr; b['vx'] -= nx * vr; b['vz'] -= nz * vr
-                        aw = a['w']
-                        a['w'] = max(-2.5, min(2.5, b['w'] * .9 - vr * .4))
-                        b['w'] = max(-2.5, min(2.5, aw * .9 + vr * .4))
-        sim[f] = [(q['x'], q['z'], q['a'], q['hit'], q['ax']) for q in st]
-    cy['sim'], cy['hits'] = sim, hits
+def awake(i, p, b):
+    """In the roda, then the ball, then (on the drop) the ball opens into the name, still turning as it does."""
+    pos, rot, s = roda(i, p, b)
+    u = eq((b - OPEN0) / OPEN_T)
+    if u > 0:
+        fx, fz, frot, fs_ = formation(p, i)
+        pos = lerp3(pos, (fx, D, fz), u)
+        rot = (rot[0] * (1 - u), lerp(rot[1], frot, u), rot[2] * (1 - u))
+        s = lerp(s, fs_, u)
+    return pos, rot, s
 
-def depth(cy, f, i):
-    """Distance from the camera while loose, blended from each move's own depth."""
-    bl = f / NL * LOOP_BARS - cy['c0']
-    t = f / FPS
-    W = weights(cy, bl)
-    c = cy['c']
-    y = 0.0
-    w, v = W['bounce']
-    if w:
-        y += w * .9 * (hs('dep', c, i) * 2 - 1) * (.7 + .3 * math.sin(TAU * .05 * t + 6 * hs('dp', i)))
-    w, v = W['float']
-    if w:
-        y += w * 2.2 * (.6 * math.sin(TAU * .045 * t + 7 * hs('yb', i)) + .4 * math.sin(TAU * .083 * t + 5 * hs('yc', i)))
-    w, v = W['snake']
-    if w:
-        y += w * (snake_xyz(cy, v, f, i)[1] - D)
-    w, v = W['flock']
-    if w:
-        y += w * (flock_xyz(cy, v, f, i)[1] - D)
-    return D + sm(0, .5, bl - cy['rb'][i]) * y
-
-for cy in CYC:
-    simulate(cy)
-
-# ---------------------------------------------------------------- the gatherings, one per element
-def gather_lightning(cy):
-    """Vortex -> spinning ball that buzzes before the strike."""
-    c, fv, fb = cy['c'], cy['fv'], cy['fb']
-    G0, GB = cy['c0'] + VORT, cy['c0'] + BANG
-    RB = [.5 + .3 * hs('rb', c, i) for i in range(N)]
-    ALPHA = [(hs('al', c, i) * 2 - 1) * 1.25 for i in range(N)]   # each letter ends on its own orbit plane
-    PHI = [hs('phi', c, i) * math.pi for i in range(N)]
-    SPIN = [1 if hs('sd', c, i) < .5 else -1 for i in range(N)]
-    TUMX = [hs('tx', c, i) * 2 - 1 for i in range(N)]
-    TUMZ = [hs('tz', c, i) * 2 - 1 for i in range(N)]
-    G = {}
-    cxv, czv = center(fv / NL)
-    th, r0, ang = [], [], []
-    for i in range(N):
-        qx, qz, qa, _, _ = cy['sim'][fv][i]
-        th.append(math.atan2(qz - czv, qx - cxv))
-        r0.append(min(3.0, max(1.0, math.hypot(qx - cxv, qz - czv))))
-        ang.append([0.0, qa, 0.0])
-    for f in range(fv, fb + 1):
-        b = f / NL * LOOP_BARS
-        cx, cz = center(f / NL)
-        om_ = .9 + 7.5 * sm(G0, GB, b) ** 1.5             # the swirl keeps speeding up
-        row = []
-        for i in range(N):
-            if f > fv:
-                th[i] += om_ * (1 + .2 * (hs('dw', c, i) - .5)) / FPS
-                ang[i][1] += SPIN[i] * (1.0 + 8.0 * sm(G0, GB, b)) / FPS
-                ang[i][0] += TUMX[i] * 5.0 * sm(G0 + .8, GB, b) / FPS
-                ang[i][2] += TUMZ[i] * 5.0 * sm(G0 + .8, GB, b) / FPS
-            r = (r0[i] + (RB[i] - r0[i]) * eq((b - G0) / 1.4)) * (1 - .3 * sm(G0 + 1.4, GB, b))
-            v = Vector((r * math.cos(th[i]), 0.0, .8 * r * math.sin(th[i])))
-            v = Matrix.Rotation(ALPHA[i] * sm(G0 + .5, G0 + 1.6, b), 3, Vector((math.cos(PHI[i]), 0.0, math.sin(PHI[i])))) @ v
-            jt = .04 * sm(G0 + 1.3, GB, b)                 # the packed ball buzzes before the strike
-            jx = jt * (hs('jx', f, i) * 2 - 1)
-            jz = jt * (hs('jz', f, i) * 2 - 1)
-            s_ = LSCALE[LINE[i]] * (1 - .42 * sm(G0 + .4, G0 + 1.6, b))
-            row.append((cx + v.x + jx, depth(cy, f, i) + v.y * sm(G0, G0 + 1, b), cz + v.z + jz, ang[i][0], ang[i][1], ang[i][2], s_))
-        G[f] = row
-    return G
-
-def gather_fire(cy):
-    """The loose letters burn away where they are, and the name grows back out of the embers."""
-    fv, fb = cy['fv'], cy['fb']
-    G = {}
-    for f in range(fv, fb + 1):
-        u = f / NL * LOOP_BARS - cy['c0']
-        row = []
-        for i in range(N):
-            if u < FIRE_GONE:
-                qx, qz, qa, _, _ = cy['sim'][f][i]
-                row.append((qx, depth(cy, f, i), qz, 0.0, qa, 0.0, LSCALE[LINE[i]]))
-            else:
-                tx, tz, trot, ts = formation(f / NL, i)
-                row.append((tx, D, tz, 0.0, trot, 0.0, ts))
-        G[f] = row
-    return G
-
-def gather_wind(cy):
-    """A gust lifts the letters and they come down like leaves: swaying from side to side, banking into each
-    swing and drifting with the wind, settling into the name one after another along it."""
-    c, fv, fb = cy['c'], cy['fv'], cy['fb']
-    G0 = cy['c0'] + VORT
-    U = (fb - fv) / NL * LOOP_BARS
-    turn = []                          # the whole turn nearest each letter's spin when the gust comes
-    for i in range(N):
-        qa, trot = cy['sim'][fv][i][2], formation(fv / NL, i)[2]
-        turn.append(TAU * round((qa - trot) / TAU))
-    G = {}
-    for f in range(fv, fb + 1):
-        u = f / NL * LOOP_BARS - G0
-        t = (f - fv) / FPS
-        row = []
-        for i in range(N):
-            tx, tz, trot, ts = formation(f / NL, i)
-            land = U - .72 + .7 * (COL[i] + .4 * hs('wl', c, i)) / N1
-            s = min(1.0, max(0.0, u / land))
-            H = .6 + .8 * hs('wh', c, i)               # how high the gust takes it
-            Dw = .5 + .5 * hs('wd', c, i)              # how far upwind it starts falling
-            A0 = .14 + .14 * hs('wa', c, i)            # swing
-            an = sm(0, .25, s) * (1 - sm(.55, 1, s))
-            ph = TAU * (hs('wp', c, i) + (.42 + .14 * hs('wf', c, i)) * t)
-            gx = tx - WIND_DIR * Dw * (1 - eq(s)) + A0 * an * math.sin(ph)
-            gz = tz + H * (1 - s) ** 1.3 + .3 * A0 * an * (1 - math.cos(2 * ph)) / 2   # stalls at the ends of a swing
-            gy = D + .15 * an * math.sin(ph + 1.3)
-            grot = trot + turn[i] + .18 * an * math.cos(ph)                        # banks into the swing
-            if u > land:                                                           # a last small settle
-                gz -= .03 * math.exp(-(u - land) * BAR / .25) * math.sin(TAU * 2.2 * (u - land) * BAR)
-            e = eq(s / .45)                                                        # out of the loose move
-            qx, qz, qa, _, _ = cy['sim'][f][i]
-            qy = depth(cy, f, i)
-            row.append((qx + (gx - qx) * e, qy + (gy - qy) * e, qz + (gz - qz) * e,
-                        .22 * an * math.sin(ph + .7) * e, qa + (grot - qa) * e, .08 * an * math.sin(2 * ph) * e, ts))
-        G[f] = row
-    return G
-
-GATHER = {'lightning': gather_lightning, 'fire': gather_fire, 'wind': gather_wind}
-GBLEND = {'lightning': 1.0, 'fire': .6, 'wind': .5}   # bars to blend from the loose move
-for cy in CYC:
-    cy['G'] = GATHER[cy['gather']](cy)
-
-BURST = {  # first push (s), overshoot, settle rate, wobble: the landing has the element's own character
-    'lightning': (.13, .12, 7.0, TAU * 2.1), 'fire': (.2, .15, 6.0, TAU * 1.8), 'wind': (.3, .02, 6.0, TAU * 1.2)}
-
-def burst(t, el):
-    """1 -> 0 after the landing: a push, a small overshoot, a settle."""
-    T1, OVS, A, W = BURST[el]
-    if t < T1:
-        u = t / T1
-        return 1 - (1 + OVS) * (1 - (1 - u) ** 3)
-    t -= T1
-    return -OVS * math.exp(-A * t) * (math.cos(W * t) + A / W * math.sin(W * t))
-
-# ---------------------------------------------------------------- every letter, every frame
-def loose_cycle(fl):
-    for cy in CYC:
-        if cy['fsp'] < fl < cy['fb']:
-            return cy
-    return None
+# blends between spinning paths take the short way round
+WN = [round((awake(i, WAKE[i] / LOOP_BARS, WAKE[i])[1][1] - home(i, WAKE[i] / LOOP_BARS)[1][1]) / TAU) for i in range(N)]
+FN = [round((home(i, FREE[i] / LOOP_BARS)[1][1] - formation(FREE[i] / LOOP_BARS, i)[2]) / TAU) for i in range(N)]
 
 def state(fl, i):
     p = fl / NL
     b = p * LOOP_BARS
-    x, z, rot, s_ = formation(p, i)
-    y, rx, rz, sx, sz = D, 0.0, 0.0, 1.0, 1.0
-    cy = loose_cycle(fl)
-    if cy:
-        bl = b - cy['c0']
-        qx, qz, qa, hit, ax = cy['sim'][fl][i]
-        t = fl / FPS
-        x, z, rot = qx, qz, qa
-        y = depth(cy, fl, i)
-        wb = weights(cy, bl)['float'][0] * sm(0, .5, bl - cy['rb'][i])
-        rx = wb * .45 * math.sin(TAU * .06 * t + 6 * hs('rxp', i))     # drifting letters tilt in 3D
-        rz = wb * .35 * math.sin(TAU * .05 * t + 6 * hs('rzp', i))
-        if cy['split'] == 'wind':                                       # blown off the word, they flutter a while
-            fw = sm(0, .3, bl - cy['rb'][i]) * (1 - sm(SPLIT + 1.2, SPLIT + 2.6, bl))
-            rx += fw * .22 * math.sin(TAU * .5 * t + 6 * hs('wfx', i))
-            rz += fw * .1 * math.sin(TAU * .4 * t + 6 * hs('wfz', i))
-        if fl >= cy['fv']:
-            w = eq((bl - VORT) / GBLEND[cy['gather']])
-            vx, vy, vz, vrx, vrot, vrz, vs = cy['G'][fl][i]
-            x += (vx - x) * w; y += (vy - y) * w; z += (vz - z) * w
-            rot += (vrot - rot) * w; rx += (vrx - rx) * w; rz += (vrz - rz) * w
-            sx += (1 - sx) * w; sz += (1 - sz) * w; s_ += (vs - s_) * w
-    else:
-        cl = min(CYC, key=lambda c: since(fl, c['fb']))        # the last landing
-        X = burst(since(fl, cl['fb']) / FPS, cl['gather'])
-        bx, by, bz, brx, brot, brz, bs = cl['G'][cl['fb']][i]
-        tx, tz, trot, ts = formation(cl['fb'] / NL, i)
-        x += (bx - tx) * X; z += (bz - tz) * X; y = D + (by - D) * X
-        rot += wrap(brot - trot) * X; rx = wrap(brx) * X; rz = wrap(brz) * X
-        s_ += (bs - ts) * X
-    # each letter's own dance: groove, breathing, and now and then a flip, pirouette or spin
-    cyc = [4, 2, 1][int(hs('mul', i) * 3)]         # groove period in bars
-    ph0 = hs('ph', i) * TAU
-    z += .025 * FS * math.sin(TAU * b / cyc + ph0)
-    rot += .05 * math.sin(TAU * b / cyc + ph0 * 1.7 + 1)
-    br = 1 + .025 * math.sin(TAU * b / 2 + ph0 * 2.3)
-    off = int(hs('off', i) * 4) / 4
-    bt = b - off
-    bar = math.floor(bt)
-    fb_ = bt - bar
-    if cy and hs('trick', i, bar) < .04:
-        bl0 = bar - cy['c0']
-        if SPLIT + 1 <= bl0 and bl0 + 1 <= VORT - .5 and weights(cy, bl0)['snake'][0] < .02 and weights(cy, bl0 + 1)['snake'][0] < .02:
-            kind = int(hs('kind', i, bar) * 3)
-            tht = (1 if hs('dir', i, bar) < .5 else -1) * TAU * eq(fb_)
-            jump = math.sin(math.pi * fb_)
-            if kind == 0:
-                rx += tht; z += .12 * FS * jump
-            elif kind == 1:
-                rz += tht; z += .06 * FS * jump
-            else:
-                rot += tht; z += .08 * FS * jump
-    s = max(s_, 1e-4) * br
-    return (x, y, z), (rx, rot, rz), (sx * s, s, sz * s)
+    t = fl / FPS
+    hp, hr = home(i, p)
+    if b >= FREE[i]:                         # letting go: back down to its spot, losing the beat on the way
+        s_ = (b - FREE[i]) / HOMEWARD
+        e = eq(s_)
+        arc = math.sin(math.pi * min(s_, 1.0))
+        fx, fz, frot, fs_ = formation(p, i)
+        x, y, z = lerp3((fx, D, fz), hp, e)
+        y += .6 * arc * DRIFT_Y[i]
+        z += .25 * arc
+        rx, rot, rz = lerp3((0.0, frot, 0.0), (hr[0], hr[1] - FN[i] * TAU, hr[2]), e)
+        sc_ = lerp(fs_, 1.0, e)
+        sync = 1 - e
+    else:                                    # alone until the pulse reaches it, then into the roda
+        ap, ar, asc = awake(i, p, b)
+        w = eq((b - WAKE[i]) / WAKE_T)
+        (x, y, z), (rx, rot, rz) = lerp3(hp, ap, w), lerp3(hr, (ar[0], ar[1] - WN[i] * TAU, ar[2]), w)
+        sc_ = lerp(1.0, asc, w)
+        sync = w
+    # the gust reaches the letters from the left, pushes them off the beat, and they find it again
+    u = b - GUST - .6 * (x + HALF_W) / (2 * HALF_W)
+    gw = sm(0, .7, u) * (1 - sm(1.0, 2.7, u))
+    if gw > 0:
+        k_ = .35 + .65 * sync
+        x += gw * k_ * WIND_DIR * (.6 + .6 * hs('gx', i))
+        z += gw * k_ * (.25 + .35 * hs('gz', i))
+        y += gw * k_ * (hs('gy', i) - .5) * 1.2
+        rx += gw * .3 * math.sin(TAU * .55 * t + 6 * hs('gfx', i))
+        rot += gw * .35 * math.sin(TAU * .45 * t + 6 * hs('gfr', i))
+        sync *= 1 - .75 * gw
+    # on the beat, together: a sway over the bar, a nod on every beat, a lean over two bars
+    z += sync * (.09 * math.sin(TAU * b + .9) - .018 * (1 - math.cos(TAU * 4 * b)) / 2)
+    rot += sync * .06 * math.sin(TAU * b / 2)
+    s = max(sc_, 1e-4)
+    return (x, y, z), (rx, rot, rz), (s, s, s)
 
 POS = [[state(fl, i) for i in range(N)] for fl in range(NL)]
 
@@ -1183,13 +864,8 @@ def mid_at(f):
     cx, cz = center((f % NL) / NL)
     return Vector((cx, D, cz))
 
-# the elements' moments: each landing, and the split that follows it in the next cycle
-EVTS = []
-for cy in CYC:
-    nx_ = CYC[(cy['c'] + 1) % NCYC]
-    EVTS.append(dict(f=cy['fb'], el=cy['gather'], kind='bang', pos=mid_at(cy['fb'])))
-    EVTS.append(dict(f=nx_['fsp'], el=cy['gather'], kind='split', pos=mid_at(nx_['fsp'])))
-
+# the one big moment: the drop
+EVTS = [dict(f=FB, el='lightning', kind='bang', pos=mid_at(FB))]
 # ---------------------------------------------------------------- lightning
 BOLT_MAT, _ = emission_mat('bolt', LK['bolt'], 80.0)
 
@@ -1248,72 +924,26 @@ def arc_ends(i, j, pad=.25, lift=0.0):
 def nearest(i, l):
     return min(IDX[l], key=lambda j: abs(XA[j] - XA[i]))
 
-def lightning_split(cy):
-    """Arcs crackle along the words, a bolt from the upper left hits the block, the letters blow apart
-    and the arcs stretch between them before they snap."""
-    c, FSP = cy['c'], cy['fsp']
-    for l, ids in enumerate(IDX):
-        mid_c = (len(ids) - 1) / 2
-        for a, b in zip(ids, ids[1:]):
-            rk = abs((COL[a] + COL[b]) / 2 - mid_c)
-            event(f'c{c}pre{a}', FSP - 10 + round(rk * .7), [0, 1, -1, 0, 1, -1, 1], arc_ends(a, b, -.6, (hs('plift', c, a) - .5) * .5), 2,
-                  thick=.02, energy=90)
-            if hs('stretch', c, a) < .6:
-                event(f'c{c}stretch{a}', FSP + 1 + int(hs('sd0', c, a) * 3), [0, 1, 0, -1, 1], arc_ends(a, b, .2), 2,
-                      branches=2, thick=.016, energy=160)
-    blk = mid_at(FSP)
-    event(f'c{c}split0', FSP - 3, [0, -1, -1, 1, 2, -1, 1, -1, -1, 2, -1],
-          lambda fl, blk=blk: (blk + Vector((-3.0, 6.0, 11.5)), blk + Vector((.2, 0, .1))),
-          3, rough=.15, depth_=6, branches=4, thick=.0012)
-
-def lightning_gather(cy):
-    """The packed ball charges up, lightning strikes it from the sky, and arcs ripple along the landed words."""
-    c, FB = cy['c'], cy['fb']
-    for k, db in enumerate((-.7, -.52, -.38, -.26, -.17, -.1, -.04)):
-        i = int(hs('ci', c, k) * N)
-        j = (i + 1 + int(hs('cj', c, k) * (N - 1))) % N
-        event(f'c{c}charge{k}', fr(cy['c0'] + BANG + db), [0, 1, -1, 0], arc_ends(i, j, .1), 2, thick=.014, energy=250)
+def lightning_drop():
+    """The ball charges up, lightning strikes as it opens, and arcs ripple along the name once it has formed."""
+    for k, db in enumerate((-.7, -.52, -.38, -.26, -.17, -.1)):
+        i = int(hs('ci', k) * N)
+        j = (i + 1 + int(hs('cj', k) * (N - 1))) % N
+        event(f'charge{k}', fr(BANG + db), [0, 1, -1, 0], arc_ends(i, j, .1), 2, thick=.014, energy=220)
     ball = mid_at(FB)
-    event(f'c{c}sky0', FB - 3, [0, -1, -1, 1, 2, -1, 1, -1, -1, 2, 2, -1],
+    event('sky0', FB - 3, [0, -1, -1, 1, 2, -1, 1, -1, -1, 2, 2, -1],
           lambda fl: (ball + Vector((2.6, 5.0, 11.0)), ball + Vector((0, 0, .1))),
           3, rough=.15, depth_=6, branches=4, thick=.0012)
-    event(f'c{c}sky1', FB, [0, 1, -1, -1, -1, -1, 0],
+    event('sky1', FB, [0, 1, -1, -1, -1, -1, 0],
           lambda fl: (ball + Vector((-3.8, 8.0, 12.5)), ball + Vector((.15, 0, .2))),
           2, rough=.15, depth_=6, branches=3, thick=.001)
-    for l, ids in enumerate(IDX):
-        mid_c = (len(ids) - 1) / 2
-        for a, b in zip(ids, ids[1:]):
-            rk = abs((COL[a] + COL[b]) / 2 - mid_c)
-            event(f'c{c}chain{a}', FB + 3 + round(rk * .9), [0, 0, 1, -1, 1, 1], arc_ends(a, b, -.6, (hs('lift', c, a) - .5) * .5), 2,
-                  thick=.02, energy=120)
-    if len(IDX) == 3:                 # and jump between the lines
-        for k, i in enumerate(IDX[1]):
-            event(f'c{c}cross_up{k}', FB + 5 + k, [0, 1, -1, 0, 1], arc_ends(nearest(i, 0), i), 2, thick=.016, energy=120)
-        for k, i in enumerate((IDX[1][0], IDX[1][-1])):
-            event(f'c{c}cross_dn{k}', FB + 6 + k, [0, 1, -1, 0, 1], arc_ends(i, nearest(i, 2)), 2, thick=.016, energy=120)
+    mid_c = (N - 1) / 2
+    for a, b in zip(range(N), range(1, N)):
+        rk = abs((COL[a] + COL[b]) / 2 - mid_c)
+        event(f'chain{a}', fr(OPEN0 + OPEN_T) + 2 + round(rk * .9), [0, 0, 1, -1, 1, 1],
+              arc_ends(a, b, -.6, (hs('lift', a) - .5) * .5), 2, thick=.02, energy=110)
 
-def crackles(cy):
-    """Small arcs when letters knock into each other while bouncing, whatever the element."""
-    c = cy['c']
-    for mv, var, s0, s1 in cy['moves']:
-        if mv != 'bounce':
-            continue
-        lo_, hi_ = fr(cy['c0'] + s0 + .6), fr(cy['c0'] + s1 - .4)
-        chosen = []
-        for h in sorted((h for h in cy['hits'] if lo_ <= h[0] <= hi_), key=lambda h: -h[3]):
-            if all(abs(h[0] - q[0]) > fr(.45) for q in chosen):
-                chosen.append(h)
-            if len(chosen) == 3:
-                break
-        for k, (f_, i, j, _) in enumerate(sorted(chosen)):
-            event(f'c{c}arc{s0}_{k}', f_, [0, 0, 1, -1, 1, 0, -1, 1], arc_ends(i, j), 2, branches=2, thick=.016, energy=350)
-
-for cy in CYC:
-    if cy['split'] == 'lightning':
-        lightning_split(cy)
-    if cy['gather'] == 'lightning':
-        lightning_gather(cy)
-    crackles(cy)
+lightning_drop()
 
 def point_light(name, color, radius):
     d = bpy.data.lights.new(name, 'POINT')
@@ -1325,7 +955,7 @@ def point_light(name, color, radius):
 arc_o, arc_d = point_light('arc_light', (.62, .78, 1.0), .05)
 fx_o, fx_d = point_light('fx_light', (.7, .82, 1.0), .35)
 E_BANG = 12000.0
-FX_COL = {'lightning': (.7, .82, 1.0), 'fire': (1.0, .45, .14)}
+FX_COL = {'lightning': (.7, .82, 1.0)}
 
 # ---------------------------------------------------------------- glowing streaks (fireworks)
 def streak_mesh(name, seed, ns, widths, spread=(1.0, 1.0, 1.0), rad=(1.0, 1.0)):
@@ -1388,13 +1018,9 @@ def make_bird(name):
     return root, wings
 
 # three kinds of passes (a flock of five, a pair, one alone), each a few times a loop, never across the seam
-FLOCK = [dict(start=5.5, end=11.5, x0=-80.0, x1=80.0, y=115.0, z0=26.0, z1=31.0),
-         dict(start=37.0, end=43.0, x0=85.0, x1=-85.0, y=130.0, z0=30.0, z1=27.0)]
-PAIR = [dict(start=1.6, end=6.6, x0=118.0, x1=-118.0, y=200.0, z0=40.0, z1=35.0),
-        dict(start=21.0, end=26.0, x0=-110.0, x1=110.0, y=170.0, z0=33.0, z1=38.0),
-        dict(start=49.0, end=54.0, x0=120.0, x1=-120.0, y=190.0, z0=42.0, z1=36.0)]
-SOLO = [dict(start=27.5, end=32.5, x0=95.0, x1=-95.0, y=150.0, z0=44.0, z1=41.0),
-        dict(start=57.0, end=62.0, x0=-90.0, x1=90.0, y=140.0, z0=38.0, z1=43.0)]
+FLOCK = [dict(start=1.0, end=7.0, x0=-80.0, x1=80.0, y=115.0, z0=26.0, z1=31.0)]
+PAIR = [dict(start=8.0, end=13.0, x0=118.0, x1=-118.0, y=200.0, z0=40.0, z1=35.0)]
+SOLO = [dict(start=20.0, end=23.6, x0=95.0, x1=-95.0, y=150.0, z0=44.0, z1=41.0)]
 BIRDS = []
 for k, o in enumerate([(0, 0, 0), (-3.2, -2.5, 1.2), (-3.0, 2.8, -1.0), (-6.4, -4.6, 2.1), (-6.8, 5.0, -1.6)]):
     BIRDS.append((make_bird(f'bird{k}'), FLOCK, o, k))
@@ -1435,12 +1061,10 @@ def bird_pose(fl, passes, o, seed):
     return (x, y, z), (0, 0, 0.0 if spec['x1'] > spec['x0'] else math.pi), 1e-4, 0.0
 
 # ---------------------------------------------------------------- fireworks over the hill: few, far and small
-FW = [  # burst bar, x, y, z, radius (m), colour: mostly gold and warm white, as a real show looks from far away
-    (6.5, -3000, 6900, 470, 75, (1.0, .62, .28)),
-    (19.0, -2700, 6650, 430, 60, (1.0, .86, .66)),
-    (37.5, -3200, 7050, 510, 80, (1.0, .6, .3)),
-    (50.5, -2850, 6800, 450, 65, (.62, 1.0, .66)),        # one pale green
-    (58.5, -3100, 6950, 490, 70, (1.0, .45, .3)),
+FW = [  # burst bar, x, y, z, radius (m), colour: the sky answers the drop
+    (16.0, -3000, 6900, 470, 80, (1.0, .62, .28)),
+    (17.3, -2700, 6650, 430, 62, (1.0, .86, .66)),
+    (18.7, -3200, 7050, 510, 70, (.62, 1.0, .66)),
 ]
 FW_E = .6 * LK['fw_e']
 RISE = round(1.3 * FPS)
@@ -1480,7 +1104,8 @@ for k, (bar_, x_, y_, z_, R_, col) in enumerate(FW):
 MSD = 8000.0
 METEORS = []
 rng_ = random.Random(77)
-mbars = sorted((k + .15 + .7 * rng_.random()) * LOOP_BARS / LK['meteors'] for k in range(LK['meteors']))
+NMET = max(1, round(LK['meteors'] * LOOP_BARS / 64))
+mbars = sorted((k + .15 + .7 * rng_.random()) * LOOP_BARS / NMET for k in range(NMET))
 for k, bar_ in enumerate(mbars):
     if NIGHT:
         az0, el0 = rng_.uniform(-24, 24), rng_.uniform(10, 19)
@@ -1533,8 +1158,8 @@ def meteor_pose(fl, mt_):
     return head, vel, L, 30.0 * math.sin(math.pi * u) ** .6
 
 # ---------------------------------------------------------------- bake every frame
-SHAKE = {  # camera: degrees, wobble rate, decay, lens punch
-    'lightning': (.45, 9.0, 5.0, .03), 'fire': (0.0, 1.0, 1.0, 0.0), 'wind': (.1, 1.3, 1.5, 0.0)}
+SHAKE = {  # camera: degrees, wobble rate, decay, lens punch (barely: the drop is felt, not seen)
+    'lightning': (.12, 9.0, 5.0, 0.0)}
 prev = [None] * N
 for f in range(NL + OV):
     fl = f % NL
@@ -1565,9 +1190,18 @@ for f in range(NL + OV):
             key(FILM[0].inputs[s], 'default_value', f)
         key(FILM[1].inputs['To Max'], 'default_value', f)
         key(FILM[1].inputs['To Min'], 'default_value', f)
-    heat = heat_curve(ep_bars(fl, 'fire'))
-    HEAT.default_value, BURN.default_value = heat, burn_curve(ep_bars(fl, 'fire'))
-    key(HEAT, 'default_value', f); key(BURN, 'default_value', f)
+    # the pulses through the water
+    b_ = fl / NL * LOOP_BARS
+    for k, (R_, I_, W_) in enumerate(RING):
+        live = [(pb_, (b_ - pb_) % LOOP_BARS) for pb_ in PULSES if pb_ % 2 == k and (b_ - pb_) % LOOP_BARS < RING_L]
+        if live:
+            pb_, u = live[0]
+            R_.default_value = RV * u
+            I_.default_value = pulse_amp(pb_) * (1 - sm(0, RING_L, u)) ** 1.5 * sm(0, .06, u)
+            W_.default_value = .18 + .3 * u
+        else:
+            R_.default_value, I_.default_value, W_.default_value = 0.0, 0.0, 1.0
+        key(R_, 'default_value', f); key(I_, 'default_value', f); key(W_, 'default_value', f)
     # the sky lights up with the strikes
     fl_ = flash(fl)
     bg.inputs['Strength'].default_value = BG_BASE * (1 + LK['flash_sky'] * fl_)
@@ -1578,8 +1212,6 @@ for f in range(NL + OV):
         dd = (fl - f0 + NL // 2) % NL - NL // 2
         if FLASH.get(dd, 0.0):
             parts.append((E_BANG * k * FLASH[dd], 'lightning', mid_at(f0) + Vector((0, -.8, .5))))
-    if heat > 0:
-        parts.append((900 * heat * (.85 + .3 * hs('flick', fl)), 'fire', mid_at(fl) + Vector((0, -1.0, .3))))
     if parts:
         top_ = max(parts, key=lambda q: q[0])
         fx_d.color = FX_COL[top_[1]]
@@ -1718,27 +1350,24 @@ print(f'linear fcurves: {n_fc}', flush=True)
 
 if '--check' in argv:
     print(f'look={LOOK} NL={NL} OV={OV} FS={FS:.3f} LZ={[round(v, 3) for v in LZ]}')
-    for cy in CYC:
-        print(f'cycle {cy["c"]}: split {cy["split"]} at {cy["fsp"]}, moves {[(m_[0], m_[1]) for m_ in cy["moves"]]}, '
-              f'gathers {cy["gather"]} {cy["fv"]}->{cy["fb"]}, collisions {len(cy["hits"])}')
-    print(f'arcs at bars {[round(e["start"] / NL * LOOP_BARS, 2) for e in EV if "arc" in e["name"]]}')
+    print('wake bars ' + ' '.join(f'{CH[i]}{WAKE[i]:.2f}' for i in range(N)))
+    print('free bars ' + ' '.join(f'{CH[i]}{FREE[i]:.2f}' for i in range(N)))
     print(f'bolt events: {len(EV)}, bolt objects: {sum(len(e["shapes"]) for e in EV)}; stars: {len(star_verts) // 6}; meteors at {[round(b, 1) for b in mbars]}')
-    # largest frame-to-frame jump of each letter vs its typical step (splits, the ball's buzz, the creak and landings are meant to jump)
-    skip = set()
-    for cy in CYC:
-        skip |= {v % NL for v in range(cy['fsp'] - 1, cy['fsp'] + 12)}
-        skip |= {v % NL for v in range(cy['fb'] - fr(.75) - 1, cy['fb'] + 8)}
+    # nothing in the story is meant to jump: the largest change of step of each letter, frame to frame
     worst = []
     for i in range(N):
         pts = [POS[f % NL][i][0] for f in range(NL + 1)]
         st_ = [math.dist(pts[k], pts[k + 1]) for k in range(NL)]
-        acc = [(abs(st_[k + 1] - st_[k]), k) for k in range(NL - 1) if k not in skip]
+        acc = [(abs(st_[(k + 1) % NL] - st_[k]), k) for k in range(NL)]
         a, k = max(acc)
         worst.append((a, i, k, sorted(st_)[NL // 2], max(st_)))
-    for a, i, k, med, mx in sorted(worst, reverse=True)[:8]:
-        print(f'letter {i} {CH[i]!r}: max accel-jump {a:.3f} at frame {k} (bar {k / NL * LOOP_BARS:.2f}); median step {med:.3f} max step {mx:.3f}')
+    for a, i, k, med, mx in sorted(worst, reverse=True)[:6]:
+        print(f'letter {i} {CH[i]!r}: max accel-jump {a:.4f} at frame {k} (bar {k / NL * LOOP_BARS:.2f}); median step {med:.4f} max step {mx:.4f}')
     seam = max(math.dist(POS[NL - 1][i][0], POS[0][i][0]) for i in range(N))
-    print(f'loop seam max step {seam:.3f}')
+    print(f'loop seam max step {seam:.4f}')
+    # how close the letters come to each other (they should not pass through one another)
+    close = min((math.dist(POS[f][i][0], POS[f][j][0]), f, i, j) for f in range(0, NL, 3) for i in range(N) for j in range(i + 1, N))
+    print(f'closest pair {close[0]:.3f} m at bar {close[1] / NL * LOOP_BARS:.2f} ({CH[close[2]]!r}, {CH[close[3]]!r})')
     sys.exit(0)
 
 if SAVE:

@@ -28,5 +28,5 @@ eq=saturation=1.06:brightness='0.006*sin(t*${W}*27)+0.004*sin(t*${W}*73)':eval=f
 crop=iw-16:ih-9:'8+2.5*sin(t*${W}*4)+1.2*sin(t*${W}*13)':'4.5+2*sin(t*${W}*3+1)+1*sin(t*${W}*10)',
 scale=${WIDTH}:-2:flags=lanczos,setsar=1,
 vignette=angle=PI/6,
-format=yuv420p[out]" -map "[out]" -c:v libx264 -preset slow -crf ${CRF} -tune film -movflags +faststart -an "$OUT"
+format=yuv420p[out]" -map "[out]" -c:v libx264 -preset slow -crf ${CRF} -tune film -x264-params aq-mode=3 -movflags +faststart -an "$OUT"
 echo "wrote $OUT"
