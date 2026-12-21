@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>state_of_flow_</title>
-<meta name="claude:search" content="Full-screen looping film for state_of_flow_, a DJ project, made to look like a living analog photograph: grain, halation, soft colour. 3D chrome letters bounce around a sunrise sea like the old DVD screensaver, then gather into state_of_flow_, melt into sttfflw and scatter again, in time with 122 bpm. A faint cloud shaped like a dog in sunglasses drifts in the sky. A small see-through SoundCloud player at the bottom plays the latest DJ set. Click the film to pause.">
+<title>state_of_flow_ b2b takas</title>
+<meta name="claude:search" content="Full-screen looping film for the state_of_flow_ b2b takas set, made to look like a living analog photograph: grain, halation, soft colour. 3D chrome letters read state_of_flow_ over the sea, in time with 122 bpm. Four times a loop an element splits the words and gathers them back: wind (a gust lifts the letters and they come down into place like leaves), lightning (a spinning ball and a strike), fire (the letters burn away and come back out of the embers) and lightning again; in between the letters bounce, drift, snake and flock. Clouds, stars, shooting stars, gulls and a few small fireworks over the hill. A quiet switch in the corner changes the hour: sunset, night (moonlight, a faint aurora, a glowing sea) or peak (03h, a strong aurora). A small see-through SoundCloud player at the bottom plays the b2b set. Click the film to pause.">
 <link rel="artifact-thumbnail" href="assets/thumb.jpg">
 <link rel="icon" type="image/png" href="assets/favicon-64.png">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
 <meta name="theme-color" content="#14110f">
-<meta property="og:title" content="state_of_flow_">
+<meta property="og:title" content="state_of_flow_ b2b takas">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://gpulga.github.io/stateofflow-site/">
 <meta property="og:image" content="https://gpulga.github.io/stateofflow-site/assets/thumb.jpg">
@@ -18,7 +18,8 @@
 :root{color-scheme:dark}
 html,body{margin:0;height:100%;background:#14110f;overflow:hidden}
 main{position:fixed;inset:0;display:grid;place-items:center;cursor:pointer}
-video{width:100%;height:100%;object-fit:cover;display:block}
+video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;transition:opacity .9s ease}
+video.in{opacity:0}
 @media (max-aspect-ratio:1/1){video{object-fit:contain}}
 #grain{position:fixed;inset:-50%;pointer-events:none;mix-blend-mode:overlay;opacity:.22;background-size:170px;animation:grain .8s steps(8) infinite}
 @keyframes grain{
@@ -32,20 +33,32 @@ video{width:100%;height:100%;object-fit:cover;display:block}
 .on{opacity:1}
 /* SoundCloud's white widget inverted to black, then screened: the black drops out, the light text and the orange button stay */
 .set iframe{width:100%;height:166px;border:0;display:block;filter:invert(1) hue-rotate(180deg) saturate(1.2)}
+/* the hour: three quiet words in the corner */
+.hour{position:fixed;right:max(18px,env(safe-area-inset-right));bottom:max(22px,env(safe-area-inset-bottom));z-index:4;display:flex;gap:.5em;font:400 11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.05em;color:#f3ece44d;opacity:0;transition:opacity 1.2s ease .6s}
+.hour.on{opacity:1}
+.hour button{all:unset;cursor:pointer;color:inherit;transition:color .4s}
+.hour button:hover,.hour button:focus-visible{color:#f3ece499}
+.hour button[aria-pressed=true]{color:#f3ece4cc}
+@media (max-width:640px){.hour{right:50%;transform:translateX(50%);bottom:calc(max(20px,env(safe-area-inset-bottom)) + 72px)}}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 @media (prefers-reduced-motion:reduce){#grain{animation:none}}
 </style>
 </head>
 <body>
 <main id="top">
-<h1 class="sr">state_of_flow_</h1>
-<video id="v" src="assets/loop.mp4" poster="assets/poster.jpg" muted loop playsinline preload="auto"></video>
+<h1 class="sr">state_of_flow_ b2b takas</h1>
+<video id="v" src="assets/b2b-takas-sunset.mp4" poster="assets/b2b-takas-sunset.jpg" muted loop playsinline preload="auto"></video>
 <div id="grain"></div>
 </main>
-<!-- the profile, not one track: SoundCloud lists the newest set first, so this always shows the latest -->
+<nav class="hour" id="hour" aria-label="hour">
+<button data-look="sunset" aria-pressed="true">sunset</button><span>-</span>
+<button data-look="night" aria-pressed="false">night</button><span>-</span>
+<button data-look="peak" aria-pressed="false">peak</button>
+</nav>
+<!-- this version plays the b2b set itself -->
 <div class="glass" id="glass"></div>
-<aside class="set" id="set"><iframe title="último set do state_of_flow_ no SoundCloud" allow="autoplay; encrypted-media"
-src="https://w.soundcloud.com/player/?url=https%3A%2F%2Fapi.soundcloud.com%2Fusers%2F1161214162&color=%23ff7a33&auto_play=false&hide_related=true&show_comments=false&show_user=true&show_reposts=false&show_teaser=false&show_artwork=false&visual=false"></iframe></aside>
+<aside class="set" id="set"><iframe title="state_of_flow_ b2b takas no SoundCloud" allow="autoplay; encrypted-media"
+src="https://w.soundcloud.com/player/?url=https%3A%2F%2Fsoundcloud.com%2Fsttfflw%2Fstate-of-flow-b2b-takas&color=%23ff7a33&auto_play=false&hide_related=true&show_comments=false&show_user=true&show_reposts=false&show_teaser=false&show_artwork=false&visual=false"></iframe></aside>
 <script>
 {
   const v = document.getElementById('v'), m = document.getElementById('top'), g = document.getElementById('grain');
@@ -64,17 +77,41 @@ src="https://w.soundcloud.com/player/?url=https%3A%2F%2Fapi.soundcloud.com%2Fuse
   x.putImageData(d, 0, 0);
   g.style.backgroundImage = `url(${c.toDataURL()})`;
 
-  const s = document.getElementById('set'), show = () => [s, document.getElementById('glass')].forEach(e => e.classList.add('on'));
+  const s = document.getElementById('set'), show = () => [s, document.getElementById('glass'), document.getElementById('hour')].forEach(e => e.classList.add('on'));
   s.querySelector('iframe').addEventListener('load', show);
   setTimeout(show, 3000);
 
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let cur = v;
   if (!still) v.play().catch(() => m.classList.add('paused'));
   else m.classList.add('paused');
 
   m.addEventListener('click', () => {
-    if (v.paused) { v.play().catch(() => {}); m.classList.remove('paused'); }
-    else { v.pause(); m.classList.add('paused'); }
+    if (cur.paused) { cur.play().catch(() => {}); m.classList.remove('paused'); }
+    else { cur.pause(); m.classList.add('paused'); }
+  });
+
+  // the hour: the three films share one choreography, so the new one picks up where the old one is and fades in over it
+  const hour = document.getElementById('hour');
+  hour.addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (!b || b.getAttribute('aria-pressed') === 'true') return;
+    hour.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+    const old = cur, n = document.createElement('video'), playing = !old.paused;
+    Object.assign(n, { muted: true, loop: true, playsInline: true, preload: 'auto' });
+    n.className = 'in';
+    n.poster = `assets/b2b-takas-${b.dataset.look}.jpg`;
+    n.src = `assets/b2b-takas-${b.dataset.look}.mp4`;
+    old.after(n);
+    cur = n;
+    n.addEventListener('loadedmetadata', () => { n.currentTime = old.currentTime % n.duration; }, { once: true });
+    n.addEventListener('seeked', () => {
+      const go = () => requestAnimationFrame(() => {
+        n.classList.remove('in');
+        setTimeout(() => { if (cur !== old) old.remove(); }, 1000);
+      });
+      if (playing) n.play().then(go, go); else go();
+    }, { once: true });
   });
 }
 </script>

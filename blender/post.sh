@@ -3,9 +3,11 @@
 # usage: post.sh <frames_dir> <fps> <loop_frames NL> <overlap OV> <out.mp4> [width]
 set -e
 DIR=$1; FPS=$2; NL=$3; OV=$4; OUT=$5; WIDTH=${6:-1920}
+# MULT: base periods per loop for the weave/breathing (longer loops keep the same pace); CRF: file size
+MULT=${MULT:-1}; CRF=${CRF:-20}
 END=$((NL+OV))
 # weave and exposure breathing repeat a whole number of times per loop, so the seam is invisible
-W=$(echo "8*a(1)/($NL/$FPS)" | bc -l)
+W=$(echo "8*a(1)*$MULT/($NL/$FPS)" | bc -l)
 
 # 1. seamless loop: the first OV frames crossfade from the sea's continuation (frames NL..NL+OV)
 #    back into the start; the letters are identical in both, only the water differs.
@@ -26,5 +28,5 @@ eq=saturation=1.06:brightness='0.006*sin(t*${W}*27)+0.004*sin(t*${W}*73)':eval=f
 crop=iw-16:ih-9:'8+2.5*sin(t*${W}*4)+1.2*sin(t*${W}*13)':'4.5+2*sin(t*${W}*3+1)+1*sin(t*${W}*10)',
 scale=${WIDTH}:-2:flags=lanczos,setsar=1,
 vignette=angle=PI/6,
-format=yuv420p[out]" -map "[out]" -c:v libx264 -preset slow -crf 20 -tune film -movflags +faststart -an "$OUT"
+format=yuv420p[out]" -map "[out]" -c:v libx264 -preset slow -crf ${CRF} -tune film -movflags +faststart -an "$OUT"
 echo "wrote $OUT"
